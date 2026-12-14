@@ -16,42 +16,102 @@ from netscan.core.models import GeoIPResult
 
 _CACHE_TTL_SECONDS = 86400  # 24 hours
 
-# Compact 40x14 world map silhouette for crisp terminal rendering
-_WORLD_MAP_ROWS = [
-    "   ..----..             ..---....       ",
-    "  /        \\   ..     /          \\..    ",
-    "  \\   NA    | /  \\   /   EUROPE     \\   ",
-    "   \\       /  |  |  |  .----.  ASIA  \\  ",
-    "    \\..   |    --   | /      \\       |  ",
-    "       \\  |         |/ AFRICA \\     /   ",
-    "        \\ \\         |          |  ./    ",
-    "         | \\.       \\         /  /      ",
-    "          \\  \\       \\       /   ..     ",
-    "           |SA\\       \\     /   /  \\    ",
-    "           |   |       \\   /   | AU |   ",
-    "           |  /         \\_/     \\__/    ",
-    "           | /                          ",
-    "            '                           ",
-]
+MARKER = "◉"
+_LAND: tuple[bytes, int] | None = None
 
 
-def render_world_map(lat: float | None, lon: float | None, label: str = "") -> str:
-    """Render an ASCII world map with a highlighted coordinate marker."""
-    grid = [list(row) for row in _WORLD_MAP_ROWS]
-    height = len(grid)
-    width = len(grid[0])
+def _land() -> tuple[bytes, int]:
+    global _LAND
+    if _LAND is None:
+        import base64
+        import zlib
 
-    if lat is not None and lon is not None:
-        x = int(round((lon + 180.0) / 360.0 * (width - 1)))
-        y = int(round((90.0 - lat) / 180.0 * (height - 1)))
-        x = max(0, min(width - 1, x))
-        y = max(0, min(height - 1, y))
-        grid[y][x] = "◉"
+        from netscan.core import worldmask
 
-    lines = ["".join(r) for r in grid]
-    if lat is not None and lon is not None:
-        coord_str = f"  ◉ {label} ({lat:.4f}°, {lon:.4f}°)" if label else f"  ◉ ({lat:.4f}°, {lon:.4f}°)"
-        lines.append(coord_str)
+        _LAND = (zlib.decompress(base64.b64decode("".join(worldmask.DATA))), (worldmask.WIDTH + 7) // 8)
+    return _LAND
+
+
+def map_bounds() -> tuple[float, float]:
+    """Top and bottom latitudes covered by the map."""
+    from netscan.core import worldmask
+
+    return float(worldmask.TOP), float(worldmask.BOTTOM)
+
+
+def map_size_for(width: int, height: int) -> tuple[int, int]:
+    """Largest map, in terminal cells, that keeps true proportions inside width x height.
+
+    Each cell holds two vertically stacked square pixels (a half block).
+    """
+    from netscan.core import worldmask
+
+    ratio = worldmask.WIDTH / worldmask.HEIGHT
+    w = max(12, width)
+    h = max(3, round(w / ratio / 2))
+    if h > height:
+        h = max(3, height)
+        w = max(12, round(h * 2 * ratio))
+    return w, h
+
+
+def land_pixels(px_w: int, px_h: int) -> list[list[bool]]:
+    """Downsample the land mask to px_w x px_h pixels (True = land)."""
+    from netscan.core import worldmask
+
+    data, stride = _land()
+    sx, sy = worldmask.WIDTH / px_w, worldmask.HEIGHT / px_h
+    grid: list[list[bool]] = []
+    for py in range(px_h):
+        y0 = int(py * sy)
+        y1 = max(y0 + 1, int((py + 1) * sy))
+        row = []
+        for px in range(px_w):
+            x0 = int(px * sx)
+            x1 = max(x0 + 1, int((px + 1) * sx))
+            hits = total = 0
+            for yy in range(y0, y1):
+                base = yy * stride
+                for xx in range(x0, x1):
+                    total += 1
+                    if data[base + xx // 8] & (0x80 >> (xx % 8)):
+                        hits += 1
+            row.append(hits * 3 >= total)  # at least a third land keeps islands
+        grid.append(row)
+    return grid
+
+
+def pin_pixel(lat: float, lon: float, px_w: int, px_h: int) -> tuple[int, int]:
+    top, bottom = map_bounds()
+    x = int((lon + 180.0) / 360.0 * px_w)
+    y = int((top - lat) / (top - bottom) * px_h)
+    return max(0, min(px_w - 1, x)), max(0, min(px_h - 1, y))
+
+
+def render_world_map(
+    lat: float | None,
+    lon: float | None,
+    label: str = "",
+    width: int = 72,
+    height: int = 18,
+) -> str:
+    """Plain-text half-block world map with MARKER at lat/lon (for the CLI)."""
+    w, h = map_size_for(width, height)
+    px = land_pixels(w, h * 2)
+    pin = pin_pixel(lat, lon, w, h * 2) if lat is not None and lon is not None else None
+    glyph = {(False, False): " ", (True, False): "▀", (False, True): "▄", (True, True): "█"}
+    lines = []
+    for cy in range(h):
+        row = []
+        for cx in range(w):
+            if pin and pin[0] == cx and pin[1] // 2 == cy:
+                row.append(MARKER)
+            else:
+                row.append(glyph[(px[cy * 2][cx], px[cy * 2 + 1][cx])])
+        lines.append("".join(row).rstrip())
+    if pin:
+        where = f"{label}  " if label else ""
+        lines.append(f"{MARKER} {where}{lat:.2f}, {lon:.2f}")
     return "\n".join(lines)
 
 

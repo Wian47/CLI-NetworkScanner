@@ -1,360 +1,259 @@
-/* NetworkScan Pro TUI Stylesheet — Cyber-Ops Design System */
+/* NetworkScan Pro — "patch bay" stylesheet.
+   Steel background, hairline rails, orange only where your attention is. */
 
 Screen {
     background: $background;
-    color: $text;
-    layout: vertical;
+    color: $foreground;
 }
 
-/* Top HUD Bar */
+/* ── Top line ─────────────────────────────────────────── */
 #top-hud {
     dock: top;
-    height: 3;
+    height: 1;
     background: $surface;
-    border-bottom: solid $primary 40%;
-    padding: 0 2;
-    layout: horizontal;
-    align-vertical: middle;
+    padding: 0 1;
 }
+#hud-brand   { width: auto; padding-right: 3; }
+#hud-host    { width: 1fr; }
+#hud-traffic { width: auto; padding-right: 3; }
+#hud-status  { width: auto; }
 
-#hud-brand {
-    width: auto;
-    color: $primary;
-    text-style: bold;
-    padding-right: 2;
-}
+#app-body { height: 1fr; }
 
-#hud-version {
-    width: auto;
-    color: $text-muted;
-    padding-right: 3;
-}
-
-#hud-host {
-    width: 1fr;
-    color: $text;
-}
-
-#hud-traffic {
-    width: auto;
-    color: $success;
-    padding-right: 2;
-}
-
-#hud-status {
-    width: auto;
-    color: $accent;
-    text-style: bold;
-}
-
-/* Main Body Shell */
-#app-body {
-    layout: horizontal;
-    height: 1fr;
-}
-
-/* Left Navigation Sidebar */
+/* ── Navigation ───────────────────────────────────────── */
 #sidebar {
-    width: 26;
-    background: $surface;
-    border-right: solid $primary 25%;
-    padding: 1 0;
+    width: 17;
+    background: $background;
+    border-right: vkey $border-blurred;
+    padding: 1 0 0 0;
 }
-
-#sidebar.collapsed {
-    display: none;
-}
-
-#nav-header {
-    padding: 0 2 1 2;
-    color: $text-muted;
-    text-style: bold;
-}
+#sidebar.collapsed { display: none; }
 
 #nav-list {
-    background: transparent;
-    border: none;
     height: 1fr;
-}
-
-#nav-list > ListItem {
-    padding: 0 2;
-    height: 3;
-    content-align: left middle;
     background: transparent;
+    padding: 0;
 }
-
-#nav-list > ListItem:hover {
-    background: $primary 15%;
+#nav-list > ListItem {
+    height: 1;
+    padding: 0 1;
+    background: transparent;
+    color: $foreground;
+    border-left: none;
 }
-
+#nav-list > ListItem.group-start { margin-top: 1; }
+#nav-list > ListItem:hover { background: $surface; }
 #nav-list > ListItem.-highlight {
-    background: $primary 25%;
-    border-left: thick $primary;
-    color: $text;
+    background: $surface;
+    color: $foreground;
     text-style: bold;
+    border-left: outer $primary;
+    padding-left: 0;
 }
+#nav-list:focus > ListItem.-highlight { background: $surface; }
 
 #sidebar-footer {
-    height: auto;
-    padding: 1 2 0 2;
-    border-top: solid $primary 20%;
+    height: 2;
+    padding: 0 1;
     color: $text-muted;
 }
 
-/* Main Content Area */
+/* ── Content area ─────────────────────────────────────── */
 #main-switcher {
     width: 1fr;
     height: 1fr;
-    padding: 1 2;
 }
-
 .view-container {
     height: 1fr;
-    width: 1fr;
-    layout: vertical;
+    padding: 0 1;
 }
 
 .view-header {
-    height: auto;
-    margin-bottom: 1;
-    layout: horizontal;
-    align-vertical: middle;
+    height: 1;
+    margin: 1 0 1 0;
 }
-
 .view-title {
-    width: 1fr;
-    color: $primary;
+    width: auto;
     text-style: bold;
+    padding-right: 2;
 }
-
 .view-subtitle {
-    width: auto;
-    color: $text-muted;
-}
-
-/* Control Bars */
-.control-bar {
-    height: auto;
-    background: $surface;
-    border: round $primary 30%;
-    padding: 1;
-    margin-bottom: 1;
-    layout: horizontal;
-    align-vertical: middle;
-}
-
-.control-bar Input {
     width: 1fr;
-    margin-right: 1;
+    color: $text-muted;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
 }
 
-.control-bar Select {
-    width: 22;
+/* ── Control rows ─────────────────────────────────────── */
+.controls {
+    height: 1;
+    margin-bottom: 1;
+}
+.field-label {
+    width: auto;
+    color: $text-muted;
+    padding: 0 1 0 0;
+}
+.field-unit {
+    width: auto;
+    color: $text-muted;
+    padding: 0 2 0 0;
+}
+.controls Input {
+    width: 1fr;
+    min-width: 12;
     margin-right: 1;
 }
-
-.control-bar Button {
+.controls Input.narrow { width: 6; min-width: 6; margin-right: 1; }
+.controls Input.medium { width: 18; }
+.controls Input.narrow-m { width: 14; min-width: 10; }
+.controls #dns-type { width: 10; }
+.controls Select { width: 20; margin-right: 2; }
+.controls Checkbox {
     width: auto;
     margin-right: 1;
-    min-width: 10;
+    background: transparent;
+}
+.controls Button {
+    width: auto;
+    min-width: 6;
+    margin-left: 1;
+}
+.spacer { width: 1fr; }
+
+Input {
+    background: $surface;
+}
+Input:focus {
+    background: $surface;
 }
 
-.control-row-secondary {
-    height: auto;
-    padding: 0 1 1 1;
-    layout: horizontal;
-    align-vertical: middle;
+ProgressBar {
+    height: 1;
+    margin-bottom: 1;
 }
+ProgressBar Bar { width: 1fr; }
+ProgressBar Bar > .bar--bar      { color: $primary; background: $surface; }
+ProgressBar Bar > .bar--complete { color: $success; background: $surface; }
 
-.switch-label {
-    padding: 1 1 0 1;
-    color: $text-muted;
-}
-
-/* Stat Cards Row */
+/* ── Readouts ─────────────────────────────────────────── */
 .stats-row {
-    height: 5;
-    layout: horizontal;
+    height: 2;
     margin-bottom: 1;
 }
-
-StatCard {
+.stat {
     width: 1fr;
-    height: 5;
-    background: $surface;
-    border: round $primary 30%;
-    padding: 0 1;
-    margin-right: 1;
-    content-align: left middle;
+    height: 2;
+    padding-right: 2;
 }
-
-StatCard:last-of-type {
-    margin-right: 0;
-}
-
-StatCard.ok {
-    border: round $success 60%;
-}
-
-StatCard.warn {
-    border: round $warning 60%;
-}
-
-StatCard.danger {
-    border: round $error 60%;
-}
-
 .stat-title {
+    height: 1;
     color: $text-muted;
-    text-style: bold;
 }
-
+.stat-line { height: 1; }
 .stat-value {
-    color: $text;
+    width: auto;
     text-style: bold;
+    padding-right: 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+.stat.ok .stat-value     { color: $success; }
+.stat.warn .stat-value   { color: $warning; }
+.stat.danger .stat-value { color: $error; }
+.stat-sub {
+    width: 1fr;
+    color: $text-muted;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
 }
 
-.stat-sub {
+/* ── Panels ───────────────────────────────────────────── */
+.panel {
+    border: round $border-blurred;
+    border-title-color: $text-muted;
+    border-subtitle-color: $text-muted;
+    background: transparent;
+    padding: 0 1;
+    height: auto;
+}
+.panel:focus-within {
+    border: round $primary;
+    border-title-color: $foreground;
+}
+
+.fill  { height: 1fr; }
+.split { height: 1fr; }
+.split-left  { width: 3fr; height: 1fr; }
+.split-right { width: 2fr; height: 1fr; margin-left: 1; }
+
+.spark-panel {
+    height: 4;
+    margin-bottom: 1;
+}
+.spark-panel.tall { height: 6; }
+.spark-panel.tall .spark-line { height: 2; }
+.spark-line { height: 1fr; }
+.spark-label {
+    width: 2;
     color: $text-muted;
 }
+Sparkline { width: 1fr; height: 1fr; }
+.spark-rx > .sparkline--max-color { color: $success; }
+.spark-rx > .sparkline--min-color { color: $success 40%; }
+.spark-tx > .sparkline--max-color { color: $warning; }
+.spark-tx > .sparkline--min-color { color: $warning 40%; }
 
-/* Panels & Split Panes */
-.card {
-    background: $surface;
-    border: round $primary 30%;
-    padding: 1;
-    margin-bottom: 1;
-}
-
-.card-title {
-    color: $primary;
-    text-style: bold;
-    margin-bottom: 1;
-}
-
-.split-horizontal {
-    layout: horizontal;
-    height: 1fr;
-}
-
-.split-left {
-    width: 3fr;
-    height: 1fr;
-    margin-right: 1;
-}
-
-.split-right {
-    width: 2fr;
-    height: 1fr;
-}
-
-/* DataTables */
 DataTable {
     height: 1fr;
-    background: $surface;
-    border: round $primary 25%;
+    background: transparent;
+    border: none;
+    scrollbar-size-vertical: 1;
+    scrollbar-size-horizontal: 0;
 }
-
-/* Sparklines */
-.sparkline-box {
-    height: 6;
-    background: $surface;
-    border: round $primary 30%;
-    padding: 0 1;
-    margin-bottom: 1;
+DataTable > .datatable--header {
+    background: transparent;
+    color: $text-muted;
+    text-style: none;
 }
-
-Sparkline {
-    height: 3;
-    width: 1fr;
+DataTable > .datatable--cursor {
+    background: $surface-lighten-1;
+    color: $foreground;
+    text-style: none;
 }
-
-.spark-rx > .sparkline--max-color {
-    color: $success;
+DataTable:focus > .datatable--cursor {
+    background: $primary 25%;
+    color: $foreground;
 }
+DataTable > .datatable--hover { background: $surface; }
 
-.spark-rx > .sparkline--min-color {
-    color: $primary;
-}
-
-.spark-tx > .sparkline--max-color {
-    color: $warning;
-}
-
-.spark-tx > .sparkline--min-color {
-    color: $accent;
-}
-
-/* Progress bar */
-ProgressBar {
-    margin-bottom: 1;
-    width: 1fr;
-}
-
-/* SSL Grade Badge */
-#ssl-grade-card {
-    width: 20;
-    height: 7;
-    background: $surface;
-    border: heavy $success;
-    content-align: center middle;
-    margin-right: 1;
-}
-
-#ssl-grade-card.grade-warn {
-    border: heavy $warning;
-}
-
-#ssl-grade-card.grade-bad {
-    border: heavy $error;
-}
-
-#ssl-grade-text {
-    text-style: bold;
-    content-align: center middle;
-}
-
-/* World Map Box */
-#geo-map-box {
-    background: $surface;
-    border: round $primary 35%;
-    padding: 1 2;
-    height: auto;
-    min-height: 17;
-    content-align: center middle;
-}
-
-/* Inspector RichLog */
 .inspector-log {
     height: 1fr;
-    background: $surface;
-    border: round $primary 25%;
-    padding: 1;
+    background: transparent;
+    border: none;
+    overflow-x: hidden;
+    scrollbar-size-vertical: 1;
 }
 
-/* Help Modal */
+#geo-details-panel { height: 7; }
+#geo-details { height: auto; }
+
+/* ── Help ─────────────────────────────────────────────── */
 HelpModal {
     align: center middle;
+    background: $background 70%;
 }
-
 #help-dialog {
-    width: 68;
+    width: 64;
     height: auto;
-    max-height: 85%;
+    max-height: 90%;
+    border: round $primary;
+    border-title-color: $foreground;
+    border-subtitle-color: $text-muted;
     background: $surface;
-    border: heavy $primary;
     padding: 1 2;
 }
+#help-body { height: auto; }
+#help-close-btn { margin-top: 1; }
 
-#help-title {
-    color: $primary;
-    text-style: bold;
-    margin-bottom: 1;
-    text-align: center;
-}
-
-#help-close-btn {
-    margin-top: 1;
-    width: 100%;
-}
+Footer { background: $surface; }

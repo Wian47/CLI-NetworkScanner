@@ -11,7 +11,8 @@ from textual.widgets import Button, DataTable, Input, Sparkline, Static
 
 from netscan.core.models import TraceHop
 from netscan.core.traceroute import run_traceroute
-from netscan.tui.widgets import StatCard
+from netscan.tui.palette import bar, dim
+from netscan.tui.widgets import Panel, StatCard, ViewHeader
 
 
 class TracerouteView(Vertical):
@@ -23,33 +24,34 @@ class TracerouteView(Vertical):
         self._hop_rtts: list[float] = []
 
     def compose(self) -> ComposeResult:
-        with Horizontal(classes="view-header"):
-            yield Static("◈ VISUAL TRACEROUTE", classes="view-title")
-            yield Static("Live Hop Path & Latency Profile", classes="view-subtitle")
+        yield ViewHeader("Traceroute", "Every router between you and the host, and where the delay builds up")
 
-        with Horizontal(classes="control-bar"):
-            yield Input(value="cloudflare.com", placeholder="Target host or IP", id="trace-target")
-            yield Static("Max Hops:", classes="switch-label")
-            yield Input(value="20", id="trace-max-hops")
-            yield Button("▶ Trace", variant="primary", id="trace-start")
-            yield Button("■ Stop", variant="error", id="trace-stop", disabled=True)
+        with Horizontal(classes="controls"):
+            yield Static("Host", classes="field-label")
+            yield Input(value="cloudflare.com", placeholder="Host or IP", id="trace-target", compact=True)
+            yield Static("Max hops", classes="field-label")
+            yield Input(value="20", id="trace-max-hops", compact=True, classes="narrow")
+            yield Button("Trace", variant="primary", id="trace-start", compact=True)
+            yield Button("Stop", variant="error", id="trace-stop", disabled=True, compact=True)
 
         with Horizontal(classes="stats-row"):
-            yield StatCard("DESTINATION", "—", "Resolved IP", id="trace-stat-ip")
-            yield StatCard("HOPS", "0", "Discovered", id="trace-stat-hops")
-            yield StatCard("STATUS", "IDLE", "Path State", id="trace-stat-status")
-            yield StatCard("DURATION", "0.00s", "Elapsed", id="trace-stat-time")
+            yield StatCard("Destination", "—", "", id="trace-stat-ip")
+            yield StatCard("Hops", "—", "", id="trace-stat-hops")
+            yield StatCard("Result", "Not run", "", id="trace-stat-status")
+            yield StatCard("Took", "—", "", id="trace-stat-time")
 
-        with Vertical(classes="sparkline-box"):
-            yield Static("[cyan]Hop-by-Hop Latency Profile (ms)[/cyan]", classes="stat-title")
-            yield Sparkline([0.0], id="trace-spark", classes="spark-rx")
+        with Panel("Latency by hop", classes="spark-panel"):
+            yield Sparkline([], id="trace-spark", classes="spark-rx")
 
-        yield DataTable(id="trace-table", cursor_type="row")
+        with Panel("Path", classes="fill"):
+            yield DataTable(id="trace-table", cursor_type="row")
 
     def on_mount(self) -> None:
-        self.query_one("#trace-max-hops", Input).styles.width = 8
         tbl = self.query_one("#trace-table", DataTable)
-        tbl.add_columns("Hop", "IP Address", "Hostname", "Avg RTT", "Latency Bar")
+        tbl.add_columns("Hop", "Address", "Name", "Time", "")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._run_trace()
 
     def start_for_target(self, target: str) -> None:
         self.query_one("#trace-target", Input).value = target
@@ -65,7 +67,7 @@ class TracerouteView(Vertical):
     async def _run_trace(self) -> None:
         target = self.query_one("#trace-target", Input).value.strip()
         if not target:
-            self.notify("Enter a destination host or IP", severity="error")
+            self.notify("Type a host or IP to trace", severity="error")
             return
         try:
             max_hops = max(1, min(64, int(self.query_one("#trace-max-hops", Input).value)))
@@ -79,25 +81,23 @@ class TracerouteView(Vertical):
 
         self.query_one("#trace-start", Button).disabled = True
         self.query_one("#trace-stop", Button).disabled = False
-        self.query_one("#trace-stat-status", StatCard).update_metric("TRACING...", variant="warn")
-        self.app.set_hud_status(f"TRACING {target}", busy=True)  # type: ignore[attr-defined]
+        self.query_one("#trace-stat-status", StatCard).update_metric("Tracing…", "", variant="warn")
+        self.app.set_hud_status(f"Tracing {target}", busy=True)  # type: ignore[attr-defined]
 
         def on_hop(hop: TraceHop) -> None:
             if hop.timed_out or hop.rtt_ms is None:
                 self._hop_rtts.append(0.0)
-                tbl.add_row(str(hop.hop), "[dim]*[/dim]", "[dim]Request timed out[/dim]", "—", "[dim]···[/dim]")
+                tbl.add_row(str(hop.hop), dim("*"), dim("no answer"), "—", "")
             else:
                 self._hop_rtts.append(hop.rtt_ms)
-                bar_len = min(24, max(1, int(hop.rtt_ms / 5.0)))
-                color = "green" if hop.rtt_ms < 50 else ("yellow" if hop.rtt_ms < 150 else "red")
                 tbl.add_row(
                     str(hop.hop),
                     hop.ip,
-                    hop.hostname,
-                    f"{hop.rtt_ms:.2f} ms",
-                    f"[{color}]{'█' * bar_len}[/{color}]",
+                    hop.hostname if hop.hostname and hop.hostname != hop.ip else dim("—"),
+                    f"{hop.rtt_ms:.1f} ms",
+                    bar(hop.rtt_ms, scale=5.0),
                 )
-            self.query_one("#trace-spark", Sparkline).data = list(self._hop_rtts) or [0.0]
+            self.query_one("#trace-spark", Sparkline).data = list(self._hop_rtts)
             self.query_one("#trace-stat-hops", StatCard).update_metric(str(len(self._hop_rtts)))
 
         summary = await run_traceroute(
@@ -109,22 +109,22 @@ class TracerouteView(Vertical):
 
         self.query_one("#trace-start", Button).disabled = False
         self.query_one("#trace-stop", Button).disabled = True
-        self.app.set_hud_status("READY", busy=False)  # type: ignore[attr-defined]
+        self.app.set_hud_status("Idle", busy=False)  # type: ignore[attr-defined]
 
         if summary.error:
-            self.query_one("#trace-stat-status", StatCard).update_metric("ERROR", variant="danger")
+            self.query_one("#trace-stat-status", StatCard).update_metric("Failed", "", variant="danger")
             self.notify(summary.error, severity="error")
             return
 
-        self.query_one("#trace-stat-ip", StatCard).update_metric(summary.resolved_ip or "—", target)
+        self.query_one("#trace-stat-ip", StatCard).update_metric(summary.resolved_ip or "—", target if target != summary.resolved_ip else "")
         self.query_one("#trace-stat-status", StatCard).update_metric(
-            "REACHED" if summary.reached else "INCOMPLETE",
+            "Reached" if summary.reached else "Stopped short",
             variant="ok" if summary.reached else "warn",
         )
-        self.query_one("#trace-stat-time", StatCard).update_metric(f"{summary.duration_s:.2f}s")
+        self.query_one("#trace-stat-time", StatCard).update_metric(f"{summary.duration_s:.2f} s")
         self.app.record_scan(  # type: ignore[attr-defined]
             "TRACEROUTE",
             target,
-            f"{len(summary.hops)} hops ({'reached' if summary.reached else 'partial'})",
+            f"{len(summary.hops)} hops, {'reached' if summary.reached else 'stopped short'}",
             summary.to_dict(),
         )

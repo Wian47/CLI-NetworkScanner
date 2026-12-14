@@ -11,7 +11,8 @@ from textual.widgets import Button, DataTable, Input, ProgressBar, Static
 
 from netscan.core.discovery import detect_local_subnets, discover_devices
 from netscan.core.models import DiscoveredDevice
-from netscan.tui.widgets import StatCard
+from netscan.tui.palette import dim
+from netscan.tui.widgets import Panel, StatCard, ViewHeader
 
 
 class DiscoveryView(Vertical):
@@ -26,34 +27,43 @@ class DiscoveryView(Vertical):
         subnets = detect_local_subnets()
         default_cidr = subnets[0] if subnets else "127.0.0.0/30"
 
-        with Horizontal(classes="view-header"):
-            yield Static("◈ LAN DEVICE DISCOVERY", classes="view-title")
-            yield Static("Concurrent Subnet Sweep + ARP MAC & Vendor Resolution", classes="view-subtitle")
+        yield ViewHeader("LAN devices", "Sweep a local network for devices that answer")
 
-        with Horizontal(classes="control-bar"):
-            yield Input(value=default_cidr, placeholder="CIDR e.g. 192.168.1.0/24", id="disc-cidr")
-            yield Button("▶ Discover", variant="primary", id="disc-start")
-            yield Button("■ Stop", variant="error", id="disc-stop", disabled=True)
-            yield Button("🔍 Scan Selected Host", variant="success", id="disc-scan-host", disabled=True)
+        with Horizontal(classes="controls"):
+            yield Static("Network", classes="field-label")
+            yield Input(value=default_cidr, placeholder="e.g. 192.168.1.0/24", id="disc-cidr", compact=True)
+            yield Button("Find devices", variant="primary", id="disc-start", compact=True)
+            yield Button("Stop", variant="error", id="disc-stop", disabled=True, compact=True)
+            yield Button("Port-scan selected", id="disc-scan-host", disabled=True, compact=True)
 
-        yield ProgressBar(total=100, show_eta=False, id="disc-progress")
+        yield ProgressBar(total=100, show_eta=False, show_percentage=False, id="disc-progress")
 
         with Horizontal(classes="stats-row"):
-            yield StatCard("SUBNET", default_cidr, "Target CIDR", id="disc-stat-cidr")
-            yield StatCard("HOSTS FOUND", "0", "Active Devices", variant="ok", id="disc-stat-found")
-            yield StatCard("SCANNED", "0 / 0", "Addresses", id="disc-stat-scanned")
+            yield StatCard("Network", default_cidr, "", id="disc-stat-cidr")
+            yield StatCard("Found", "—", "", variant="ok", id="disc-stat-found")
+            yield StatCard("Checked", "—", "", id="disc-stat-scanned")
 
-        yield DataTable(id="disc-table", cursor_type="row")
+        with Panel("Devices", classes="fill"):
+            yield DataTable(id="disc-table", cursor_type="row")
 
     def on_mount(self) -> None:
         tbl = self.query_one("#disc-table", DataTable)
-        tbl.add_columns("IP Address", "Hostname", "MAC Address", "Vendor", "RTT", "Method")
+        tbl.add_columns("Address", "Name", "MAC", "Maker", "Time", "Seen via")
 
-    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
-        if event.data_table.id != "disc-table":
+    def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
+        if event.data_table.id != "disc-table" or event.row_key is None:
             return
         self._selected_ip = str(event.row_key.value)
-        self.query_one("#disc-scan-host", Button).disabled = not bool(self._selected_ip)
+        btn = self.query_one("#disc-scan-host", Button)
+        btn.disabled = not bool(self._selected_ip)
+        btn.label = f"Port-scan {self._selected_ip}" if self._selected_ip else "Port-scan selected"
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if event.data_table.id == "disc-table" and event.row_key is not None:
+            self.app.launch_tool("view-scanner", str(event.row_key.value))  # type: ignore[attr-defined]
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._run_discover()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id
@@ -68,7 +78,7 @@ class DiscoveryView(Vertical):
     async def _run_discover(self) -> None:
         cidr = self.query_one("#disc-cidr", Input).value.strip()
         if not cidr:
-            self.notify("Enter a CIDR network (e.g. 192.168.1.0/24)", severity="error")
+            self.notify("Type a network like 192.168.1.0/24", severity="error")
             return
 
         self._cancel_event = asyncio.Event()
@@ -82,14 +92,14 @@ class DiscoveryView(Vertical):
         self.query_one("#disc-start", Button).disabled = True
         self.query_one("#disc-stop", Button).disabled = False
         self.query_one("#disc-stat-cidr", StatCard).update_metric(cidr)
-        self.app.set_hud_status(f"DISCOVERING {cidr}", busy=True)  # type: ignore[attr-defined]
+        self.app.set_hud_status(f"Sweeping {cidr}", busy=True)  # type: ignore[attr-defined]
 
         found_count = 0
 
         def on_progress(done: int, total: int, device: DiscoveredDevice | None) -> None:
             nonlocal found_count
             pbar.update(total=max(1, total), progress=done)
-            self.query_one("#disc-stat-scanned", StatCard).update_metric(f"{done} / {total}")
+            self.query_one("#disc-stat-scanned", StatCard).update_metric(f"{done}", f"of {total}")
             if device is not None:
                 found_count += 1
                 self.query_one("#disc-stat-found", StatCard).update_metric(str(found_count))
@@ -101,33 +111,33 @@ class DiscoveryView(Vertical):
                 cancel_event=self._cancel_event,
             )
         except ValueError as exc:
-            self.notify(f"Invalid CIDR: {exc}", severity="error")
+            self.notify(f"That network isn't valid: {exc}", severity="error")
             self.query_one("#disc-start", Button).disabled = False
             self.query_one("#disc-stop", Button).disabled = True
-            self.app.set_hud_status("READY", busy=False)  # type: ignore[attr-defined]
+            self.app.set_hud_status("Idle", busy=False)  # type: ignore[attr-defined]
             return
 
         for dev in devices:
             rtt_str = f"{dev.rtt_ms:.1f} ms" if dev.rtt_ms is not None else "—"
             tbl.add_row(
                 dev.ip,
-                dev.hostname or "—",
-                dev.mac or "—",
-                dev.vendor,
+                dev.hostname or dim("—"),
+                dev.mac or dim("—"),
+                dev.vendor or dim("unknown"),
                 rtt_str,
-                dev.method,
+                dim(dev.method),
                 key=dev.ip,
             )
 
         self.query_one("#disc-stat-found", StatCard).update_metric(str(len(devices)))
         self.query_one("#disc-start", Button).disabled = False
         self.query_one("#disc-stop", Button).disabled = True
-        self.app.set_hud_status("READY", busy=False)  # type: ignore[attr-defined]
+        self.app.set_hud_status("Idle", busy=False)  # type: ignore[attr-defined]
 
         self.app.record_scan(  # type: ignore[attr-defined]
             "DISCOVERY",
             cidr,
-            f"{len(devices)} active host(s) discovered",
+            f"{len(devices)} devices answered",
             {"cidr": cidr, "devices": [d.to_dict() for d in devices]},
         )
-        self.notify(f"Discovery complete: {len(devices)} host(s) found on {cidr}")
+        self.notify(f"{len(devices)} device{'s' if len(devices) != 1 else ''} on {cidr}. Enter on one to port-scan it.")

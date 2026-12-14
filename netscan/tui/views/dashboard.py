@@ -16,11 +16,14 @@ from netscan.core.network import (
     get_public_ip,
     get_system_summary,
 )
-from netscan.tui.widgets import StatCard
+from netscan.tui.palette import AMBER, GREEN, RED, c, dim, tool_name
+from netscan.tui.widgets import Panel, StatCard, ViewHeader
 
 
 class DashboardView(Vertical):
-    """Live NetOps Command Center."""
+    """Overview: this machine, live traffic, interfaces and recent runs."""
+
+    BINDINGS = [("r", "refresh", "Refresh")]
 
     def __init__(self, id: str = "view-dashboard") -> None:
         super().__init__(id=id, classes="view-container")
@@ -29,51 +32,43 @@ class DashboardView(Vertical):
 
     def compose(self) -> ComposeResult:
         sys_info = get_system_summary()
-        with Horizontal(classes="view-header"):
-            yield Static("◈ NETOPS COMMAND CENTER", classes="view-title")
-            yield Static(f"{sys_info['os']} ({sys_info['arch']})", classes="view-subtitle")
+        yield ViewHeader("Overview", f"This machine, its traffic, and what you ran recently  {dim(sys_info['os'] + ' ' + sys_info['arch'])}")
 
-        # Top metric cards
+        with Horizontal(classes="controls"):
+            yield Input(placeholder="Host or IP to probe, e.g. 1.1.1.1", id="dash-quick-target", compact=True)
+            yield Button("Port scan", variant="primary", id="dash-btn-scan", compact=True)
+            yield Button("Ping", id="dash-btn-ping", compact=True)
+            yield Button("DNS", id="dash-btn-dns", compact=True)
+            yield Button("Certificate", id="dash-btn-ssl", compact=True)
+            yield Button("Locate", id="dash-btn-geo", compact=True)
+
         with Horizontal(classes="stats-row"):
-            yield StatCard("LOCAL IP", sys_info["local_ip"], sys_info["hostname"], variant="ok", id="dash-local-ip")
-            yield StatCard("PUBLIC IP", "Fetching...", "Click Refresh", id="dash-public-ip")
-            yield StatCard("DOWNLOAD", "0 B/s", "Live RX", variant="ok", id="dash-rx-card")
-            yield StatCard("UPLOAD", "0 B/s", "Live TX", id="dash-tx-card")
+            yield StatCard("This machine", sys_info["local_ip"], sys_info["hostname"], variant="ok", id="dash-local-ip")
+            yield StatCard("Public address", "Looking up…", "", id="dash-public-ip")
+            yield StatCard("Download", "0 B/s", "", variant="ok", id="dash-rx-card")
+            yield StatCard("Upload", "0 B/s", "", id="dash-tx-card")
 
-        # Quick Target Launcher
-        with Horizontal(classes="control-bar"):
-            yield Input(placeholder="Quick target (e.g. cloudflare.com, 1.1.1.1, 192.168.1.1)...", id="dash-quick-target")
-            yield Button("Port Scan", variant="primary", id="dash-btn-scan")
-            yield Button("Ping", variant="success", id="dash-btn-ping")
-            yield Button("DNS", id="dash-btn-dns")
-            yield Button("SSL", id="dash-btn-ssl")
-            yield Button("GeoIP", id="dash-btn-geo")
-            yield Button("↻", id="dash-btn-refresh")
-
-        # Live dual sparklines
-        with Horizontal(classes="sparkline-box"):
-            with Vertical():
-                yield Static("[green]↓ Live Download Throughput[/green]", classes="stat-title")
+        with Panel("Traffic, last 40 seconds", classes="spark-panel"):
+            with Horizontal(classes="spark-line"):
+                yield Static(c(GREEN, "↓"), classes="spark-label")
                 yield Sparkline(list(self._rx_history), id="dash-spark-rx", classes="spark-rx")
-            with Vertical():
-                yield Static("[yellow]↑ Live Upload Throughput[/yellow]", classes="stat-title")
+            with Horizontal(classes="spark-line"):
+                yield Static(c(AMBER, "↑"), classes="spark-label")
                 yield Sparkline(list(self._tx_history), id="dash-spark-tx", classes="spark-tx")
 
-        # Split lower panes: Active Interfaces | Recent Scans
-        with Horizontal(classes="split-horizontal"):
-            with Vertical(classes="split-left"):
-                yield Static("ACTIVE NETWORK INTERFACES", classes="card-title")
+        with Horizontal(classes="split"):
+            with Panel("Interfaces", classes="split-left") as p:
+                p.border_subtitle = "r refresh"
                 yield DataTable(id="dash-ifaces-table", cursor_type="row")
-            with Vertical(classes="split-right"):
-                yield Static("RECENT SCAN HISTORY", classes="card-title")
+            with Panel("Recent runs", classes="split-right"):
                 yield DataTable(id="dash-history-table", cursor_type="row")
 
     def on_mount(self) -> None:
         iface_tbl = self.query_one("#dash-ifaces-table", DataTable)
-        iface_tbl.add_columns("Interface", "Status", "IPv4", "MAC", "RX Total", "TX Total")
+        iface_tbl.add_columns("Name", "Link", "IPv4", "MAC", "Received", "Sent")
 
         hist_tbl = self.query_one("#dash-history-table", DataTable)
-        hist_tbl.add_columns("Type", "Target", "Summary")
+        hist_tbl.add_columns("Tool", "Target", "Result")
 
         self.refresh_interfaces()
         self.refresh_history()
@@ -91,7 +86,7 @@ class DashboardView(Vertical):
         tbl = self.query_one("#dash-ifaces-table", DataTable)
         tbl.clear()
         for iface in get_interfaces():
-            status = "[green]UP[/green]" if iface.is_up else "[red]DOWN[/red]"
+            status = c(GREEN, "up") if iface.is_up else c(RED, "down")
             tbl.add_row(
                 iface.name,
                 status,
@@ -106,29 +101,33 @@ class DashboardView(Vertical):
         tbl.clear()
         records = self.app.storage.list_scans(limit=12)  # type: ignore[attr-defined]
         if not records:
-            tbl.add_row("—", "No scans yet", "Launch a scan above!")
+            tbl.add_row(dim("—"), dim("Nothing yet"), dim("Type a host above and pick a tool"))
             return
         for rec in records:
-            tbl.add_row(f"[cyan]{rec.scan_type}[/cyan]", rec.target, rec.summary)
+            tbl.add_row(tool_name(rec.scan_type), rec.target, rec.summary)
 
     @work(exclusive=True, group="dash-pubip")
     async def _load_public_ip(self) -> None:
         info = await get_public_ip()
         card = self.query_one("#dash-public-ip", StatCard)
-        ip = info.get("ip", "Unavailable")
+        ip = info.get("ip") or "Offline"
         loc_parts = [p for p in (info.get("city"), info.get("country")) if p]
-        sub = ", ".join(loc_parts) if loc_parts else info.get("org", "External IP")
-        variant = "ok" if ip and ip != "Unavailable" else "warn"
-        card.update_metric(ip, sub[:28], variant=variant)
+        sub = ", ".join(loc_parts) if loc_parts else info.get("org", "")
+        variant = "ok" if ip != "Offline" else "warn"
+        card.update_metric(ip, (sub or "")[:28], variant=variant)
+
+    def action_refresh(self) -> None:
+        self.refresh_interfaces()
+        self.refresh_history()
+        self._load_public_ip()
+        self.notify("Overview refreshed")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "dash-quick-target":
+            self.app.launch_tool("view-scanner", event.value.strip() or "127.0.0.1")  # type: ignore[attr-defined]
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         btn_id = event.button.id or ""
-        if btn_id == "dash-btn-refresh":
-            self.refresh_interfaces()
-            self.refresh_history()
-            self._load_public_ip()
-            self.notify("Dashboard refreshed")
-            return
 
         target = self.query_one("#dash-quick-target", Input).value.strip() or "127.0.0.1"
         route_map = {

@@ -25,22 +25,26 @@ from netscan.tui.views.ping import PingView
 from netscan.tui.views.scanner import ScannerView
 from netscan.tui.views.ssl_view import SSLView
 from netscan.tui.views.traceroute import TracerouteView
+from netscan.tui.palette import MUTED, PATCHBAY
 from netscan.tui.widgets import HelpModal, TopHUD
 
+# (key, view id, group, label). Group splits the list into "probe a host",
+# "look around the network" and "records" so the sidebar can rule between them.
 NAV_ITEMS: list[tuple[str, str, str, str]] = [
-    ("1", "view-dashboard", "◈", "Dashboard"),
-    ("2", "view-scanner", "⬡", "Port Scanner"),
-    ("3", "view-ping", "◉", "Live Ping"),
-    ("4", "view-traceroute", "⇢", "Traceroute"),
-    ("5", "view-dns", "⌘", "DNS Suite"),
-    ("6", "view-ssl", "⚿", "SSL / TLS"),
-    ("7", "view-discovery", "◎", "LAN Discovery"),
-    ("8", "view-bandwidth", "≋", "Bandwidth"),
-    ("9", "view-geoip", "⊕", "GeoIP Map"),
-    ("0", "view-history", "☰", "History"),
+    ("1", "view-dashboard", "home", "Overview"),
+    ("2", "view-scanner", "host", "Port scan"),
+    ("3", "view-ping", "host", "Ping"),
+    ("4", "view-traceroute", "host", "Traceroute"),
+    ("5", "view-dns", "host", "DNS"),
+    ("6", "view-ssl", "host", "Certificates"),
+    ("7", "view-discovery", "net", "LAN devices"),
+    ("8", "view-bandwidth", "net", "Bandwidth"),
+    ("9", "view-geoip", "net", "IP location"),
+    ("0", "view-history", "records", "History"),
 ]
 
 THEMES = [
+    "patchbay",
     "tokyo-night",
     "dracula",
     "nord",
@@ -60,14 +64,14 @@ class NetScanCommands(Provider):
         assert isinstance(app, NetScanApp)
 
         commands: list[tuple[str, str, Any]] = [
-            (f"Go to {label} [{key}]", f"Switch workspace to {label}", partial(app.switch_view, view_id))
+            (f"Open {label}", f"Shortcut: {key}", partial(app.switch_view, view_id))
             for key, view_id, _, label in NAV_ITEMS
         ]
         commands.extend(
             [
-                ("Cycle Color Theme", "Switch between cyber-ops color themes", app.action_cycle_theme),
-                ("Toggle Sidebar", "Show or hide the left navigation rail", app.action_toggle_sidebar),
-                ("Show Keyboard Shortcuts", "Open the keybindings help modal", app.action_show_help),
+                ("Next colour theme", "Switch to the next colour theme", app.action_cycle_theme),
+                ("Hide or show module list", "Toggle the left-hand module list", app.action_toggle_sidebar),
+                ("Keyboard shortcuts", "Show every key binding", app.action_show_help),
             ]
         )
 
@@ -81,7 +85,7 @@ class NetScanApp(App[None]):
     """NetworkScan Pro v2 — Full Terminal UI Network Operations Center."""
 
     TITLE = __title__
-    SUB_TITLE = f"v{__version__} NetOps TUI"
+    SUB_TITLE = f"v{__version__}"
     CSS_PATH = Path(__file__).parent / "styles.tcss"
     COMMANDS = App.COMMANDS | {NetScanCommands}
 
@@ -96,9 +100,9 @@ class NetScanApp(App[None]):
         Binding("8", "nav('view-bandwidth')", "BW", show=False),
         Binding("9", "nav('view-geoip')", "GeoIP", show=False),
         Binding("0", "nav('view-history')", "History", show=False),
-        Binding("ctrl+b", "toggle_sidebar", "Sidebar"),
+        Binding("ctrl+b", "toggle_sidebar", "Modules"),
         Binding("ctrl+t", "cycle_theme", "Theme"),
-        Binding("?", "show_help", "Help"),
+        Binding("question_mark", "show_help", "Help", key_display="?"),
         Binding("ctrl+q", "quit", "Quit"),
     ]
 
@@ -114,14 +118,17 @@ class NetScanApp(App[None]):
 
         with Horizontal(id="app-body"):
             with Vertical(id="sidebar"):
-                yield Static("MODULES", id="nav-header")
                 with ListView(id="nav-list"):
-                    for key, view_id, icon, label in NAV_ITEMS:
+                    prev_group = None
+                    for key, view_id, group, label in NAV_ITEMS:
+                        classes = "group-start" if prev_group is not None and group != prev_group else ""
+                        prev_group = group
                         yield ListItem(
-                            Label(f"[dim]{key}[/dim]  [cyan]{icon}[/cyan]  {label}"),
+                            Label(f"[{MUTED}]{key}[/]  {label}"),
                             id=f"nav-{view_id}",
+                            classes=classes,
                         )
-                yield Static("[dim]? Help  •  Ctrl+P Cmds[/dim]", id="sidebar-footer")
+                yield Static(f"[{MUTED}]?[/] help\n[{MUTED}]^P[/] commands", id="sidebar-footer")
 
             with ContentSwitcher(initial=self._initial_view, id="main-switcher"):
                 yield DashboardView()
@@ -138,9 +145,8 @@ class NetScanApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        # Apply default sleek dark theme if available
-        if THEMES[0] in self.available_themes:
-            self.theme = THEMES[0]
+        self.register_theme(PATCHBAY)
+        self.theme = PATCHBAY.name
         self._sync_nav_highlight(self._initial_view)
         self.set_interval(1.0, self._tick_telemetry)
 
@@ -202,8 +208,18 @@ class NetScanApp(App[None]):
             return
         self.switch_view(view_id)
 
+    # Below this width the module list costs more than it gives;
+    # number keys still switch views and ctrl+b brings it back.
+    SIDEBAR_AUTO_HIDE_BELOW = 100
+
     def action_toggle_sidebar(self) -> None:
+        self._sidebar_pinned = True
         self.query_one("#sidebar").toggle_class("collapsed")
+
+    def on_resize(self, event) -> None:
+        if getattr(self, "_sidebar_pinned", False):
+            return
+        self.query_one("#sidebar").set_class(event.size.width < self.SIDEBAR_AUTO_HIDE_BELOW, "collapsed")
 
     def action_cycle_theme(self) -> None:
         avail = [t for t in THEMES if t in self.available_themes]

@@ -6,19 +6,23 @@ import json
 
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, DataTable, Input, RichLog, Select, Static
+from rich.syntax import Syntax
+from textual.widgets import Button, DataTable, Input, RichLog, Select
+
+from netscan.tui.palette import dim, tool_name
+from netscan.tui.widgets import Panel, ViewHeader
 
 from netscan.core.models import ScanRecord
 
 TYPE_FILTERS = [
-    ("All Types", "ALL"),
-    ("Port Scan", "PORT_SCAN"),
+    ("All tools", "ALL"),
+    ("Port scan", "PORT_SCAN"),
     ("Ping", "PING"),
     ("Traceroute", "TRACEROUTE"),
     ("DNS", "DNS"),
-    ("SSL", "SSL"),
-    ("Discovery", "DISCOVERY"),
-    ("GeoIP", "GEOIP"),
+    ("Certificates", "SSL"),
+    ("LAN devices", "DISCOVERY"),
+    ("IP location", "GEOIP"),
 ]
 
 
@@ -31,31 +35,25 @@ class HistoryView(Vertical):
         self._selected_id: int | None = None
 
     def compose(self) -> ComposeResult:
-        with Horizontal(classes="view-header"):
-            yield Static("◈ SCAN HISTORY & REPORT EXPORTER", classes="view-title")
-            yield Static("SQLite Persistence • JSON / Markdown / CSV Export", classes="view-subtitle")
+        yield ViewHeader("History", "Everything you've run, saved locally. Export or delete it here")
 
-        with Horizontal(classes="control-bar"):
-            yield Input(placeholder="Search target or summary...", id="hist-search")
-            yield Select(TYPE_FILTERS, value="ALL", id="hist-filter")
-            yield Button("↻ Refresh", id="hist-refresh")
-            yield Button("Export JSON", variant="primary", id="hist-exp-json", disabled=True)
-            yield Button("Export MD", variant="success", id="hist-exp-md", disabled=True)
-            yield Button("Export CSV", id="hist-exp-csv", disabled=True)
-            yield Button("Delete", variant="error", id="hist-delete", disabled=True)
+        with Horizontal(classes="controls"):
+            yield Input(placeholder="Search hosts and results", id="hist-search", compact=True)
+            yield Select(TYPE_FILTERS, value="ALL", id="hist-filter", compact=True, allow_blank=False)
+            yield Button("Export JSON", variant="primary", id="hist-exp-json", disabled=True, compact=True)
+            yield Button("Markdown", id="hist-exp-md", disabled=True, compact=True)
+            yield Button("CSV", id="hist-exp-csv", disabled=True, compact=True)
+            yield Button("Delete", variant="error", id="hist-delete", disabled=True, compact=True)
 
-        with Horizontal(classes="split-horizontal"):
-            with Vertical(classes="split-left"):
-                yield Static("SAVED SCANS (Select a row to inspect or export)", classes="card-title")
+        with Horizontal(classes="split"):
+            with Panel("Saved runs", classes="split-left"):
                 yield DataTable(id="hist-table", cursor_type="row")
-            with Vertical(classes="split-right"):
-                yield Static("SCAN PAYLOAD INSPECTOR", classes="card-title")
-                yield RichLog(id="hist-inspector", markup=True, wrap=True, classes="inspector-log")
+            with Panel("Saved data", classes="split-right"):
+                yield RichLog(id="hist-inspector", min_width=20, markup=True, wrap=True, classes="inspector-log")
 
     def on_mount(self) -> None:
-        self.query_one("#hist-filter", Select).styles.width = 18
         tbl = self.query_one("#hist-table", DataTable)
-        tbl.add_columns("ID", "Type", "Target", "Timestamp", "Summary")
+        tbl.add_columns("#", "Tool", "Target", "When", "Result")
         self.reload()
 
     def reload(self) -> None:
@@ -72,7 +70,7 @@ class HistoryView(Vertical):
         for rec in records:
             key = str(rec.id)
             self._records[key] = rec
-            tbl.add_row(str(rec.id), f"[cyan]{rec.scan_type}[/cyan]", rec.target, rec.timestamp, rec.summary, key=key)
+            tbl.add_row(dim(str(rec.id)), tool_name(rec.scan_type), rec.target, dim(str(rec.timestamp)[:16]), rec.summary, key=key)
 
     def _set_action_buttons(self, *, enabled: bool) -> None:
         for bid in ("#hist-exp-json", "#hist-exp-md", "#hist-exp-csv", "#hist-delete"):
@@ -98,10 +96,11 @@ class HistoryView(Vertical):
 
         log = self.query_one("#hist-inspector", RichLog)
         log.clear()
-        log.write(f"[bold cyan]#{rec.id} {rec.scan_type}[/bold cyan] — [bold]{rec.target}[/bold]")
-        log.write(f"[dim]{rec.timestamp}[/dim]")
-        log.write(f"Summary: {rec.summary}\n")
-        log.write(json.dumps(rec.data, indent=2, default=str)[:4000])
+        log.write(f"[b]{tool_name(rec.scan_type)}[/b]  {rec.target}")
+        log.write(dim(f"#{rec.id}  {rec.timestamp}"))
+        log.write(rec.summary)
+        log.write("")
+        log.write(Syntax(json.dumps(rec.data, indent=2, default=str)[:4000], "json", theme="ansi_dark", background_color="default"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
@@ -118,11 +117,11 @@ class HistoryView(Vertical):
             self.app.storage.delete_scan(rec.id)  # type: ignore[attr-defined]
             self.reload()
             self.query_one("#hist-inspector", RichLog).clear()
-            self.notify(f"Deleted scan #{rec.id}")
+            self.notify(f"Deleted run #{rec.id}")
             return
 
         fmt_map = {"hist-exp-json": "json", "hist-exp-md": "md", "hist-exp-csv": "csv"}
         fmt = fmt_map.get(bid)
         if fmt:
             out = self.app.storage.export_record(rec, fmt=fmt)  # type: ignore[attr-defined]
-            self.notify(f"Exported to {out}", severity="information")
+            self.notify(f"Exported to {out}")
