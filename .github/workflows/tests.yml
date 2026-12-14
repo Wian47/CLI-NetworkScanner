@@ -40,9 +40,9 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
     
-    - name: Run comprehensive tests
+    - name: Run pytest suite (core, CLI, and Textual TUI)
       run: |
-        python test_all_features.py
+        pytest -v
     
     - name: Test CLI help command
       run: |

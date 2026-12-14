@@ -1,8 +1,19 @@
-"""Version information for CLI Network Scanner."""
+"""Version information for NetworkScan Pro."""
 
-__version__ = "1.3.0"
-__version_info__ = tuple(int(x) for x in __version__.split("."))
-__title__ = "NetworkScan Pro"
-__description__ = "Advanced CLI Network Diagnostics Tool"
-__author__ = "Wian"
-__license__ = "MIT"
+from netscan import (
+    __author__,
+    __description__,
+    __license__,
+    __title__,
+    __version__,
+    __version_info__,
+)
+
+__all__ = [
+    "__author__",
+    "__description__",
+    "__license__",
+    "__title__",
+    "__version__",
+    "__version_info__",
+]

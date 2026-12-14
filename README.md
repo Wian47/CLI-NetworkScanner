@@ -1,50 +1,49 @@
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/9438a168-d813-4c15-8558-897af4c056ef" alt="NetworkScan Pro" width="600">
-</p>
-
-<h1 align="center">🌐 NetworkScan Pro</h1>
+<h1 align="center">◈ NetworkScan Pro v2.0</h1>
 
 <p align="center">
-  <strong>A powerful command-line network diagnostic toolkit</strong>
-</p>
-
-<p align="center">
-  <a href="#features">Features</a> •
-  <a href="#installation">Installation</a> •
-  <a href="#usage">Usage</a> •
-  <a href="#contributing">Contributing</a>
+  <strong>A full-featured Terminal UI (TUI) & CLI Network Operations Center</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="Platform">
-  <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
-  <img src="https://img.shields.io/badge/version-1.3.0-orange.svg" alt="Version">
+  <img src="https://img.shields.io/badge/UI-Textual%20TUI-cyan.svg" alt="Textual TUI">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg" alt="Platform">
+  <img src="https://img.shields.io/badge/version-2.0.0-emerald.svg" alt="Version 2.0.0">
 </p>
 
 ---
 
-## ✨ Features
+## ✨ What's New in v2.0
 
-| Feature | Description |
-|---------|-------------|
-| 🔍 **Port Scanner** | TCP connect, SYN stealth, and advanced scan modes |
-| 📶 **Ping Utility** | Test connectivity with detailed statistics |
-| 🌐 **Traceroute** | Map the network path to any destination |
-| 🔖 **DNS Tools** | Lookup A, MX, TXT, NS records and more |
-| 📊 **Network Info** | View local interfaces and public IP details |
-| 🔎 **Device Discovery** | Find all devices on your local network |
-| 📈 **Bandwidth Monitor** | Real-time upload/download tracking |
-| 🔒 **SSL Checker** | Verify certificates, expiry dates, and chain |
-| 🌍 **IP Geolocation** | Map IPs to physical locations with interactive maps |
-| 🛡️ **Vulnerability Scanner** | Detect known service vulnerabilities |
-| 📱 **MAC Changer** | Change network interface MAC addresses |
+NetworkScan Pro has been rebuilt from the ground up with a **clean async engine architecture (`netscan.core`)** and a **full interactive Textual TUI (`netscan.tui`)** with mouse & keyboard support, live sparklines, command palette, theme switcher, and SQLite scan history.
+
+### 🖥️ 10 Interactive TUI Workspaces
+
+| Key | Workspace | Capabilities |
+|-----|-----------|--------------|
+| `1` | **Dashboard Command Center** | Live local/public IP cards, real-time dual RX/TX sparklines, Quick Target Launcher, active interfaces, recent scans |
+| `2` | **Port & Vulnerability Scanner** | High-speed `asyncio` TCP scanner, presets (`Common`, `Web`, `Databases`, `Top 100`, custom), live banner grabbing, CVE/misconfiguration risk inspector |
+| `3` | **Live Ping & Jitter Monitor** | Real-time RTT sparkline, continuous mode, packet loss, min/avg/max/jitter cards, TCP fallback when ICMP is blocked |
+| `4` | **Visual Traceroute** | Live hop-by-hop table, reverse DNS, ASCII latency bars, hop latency profile sparkline |
+| `5` | **DNS Suite & Benchmark** | Query `ALL`, `A`, `AAAA`, `MX`, `TXT`, `NS`, `CNAME`, `SOA`, `CAA`, `PTR`, custom nameservers, and public DNS resolver speed benchmark |
+| `6` | **SSL / TLS Inspector** | Certificate chain verification, cipher & protocol audit, expiry countdown, SANs list, and automated `A+`–`F` security grading |
+| `7` | **LAN Device Discovery** | Auto-detected local subnet sweep, ARP MAC & OUI vendor lookup, one-click handoff to Port Scanner |
+| `8` | **Real-Time Bandwidth Monitor** | Per-interface live RX/TX throughput, peak tracking, dual live sparklines, packet & error counters |
+| `9` | **GeoIP & World Map** | IP geolocation, ASN/ISP intelligence, proxy/hosting flags, and terminal world map pinpoint |
+| `0` | **Scan History & Exporter** | Searchable SQLite history browser with one-click export to **JSON**, **Markdown**, and **CSV** |
+
+### ⌨️ Global Shortcuts
+
+- `1`–`9`, `0` — Switch workspace views
+- `Ctrl+P` — Command Palette (fuzzy search views, actions, and themes)
+- `Ctrl+B` — Toggle left navigation sidebar
+- `Ctrl+T` — Cycle color themes (`tokyo-night`, `dracula`, `nord`, `catppuccin-mocha`, `gruvbox`, `monokai`)
+- `?` — Open Keyboard Shortcuts overlay
+- `Ctrl+Q` — Quit
 
 ---
 
 ## 🚀 Installation
-
-### Quick Install (Recommended)
 
 ```bash
 git clone https://github.com/Wian47/CLI-NetworkScanner.git
@@ -52,143 +51,42 @@ cd CLI-NetworkScanner
 pip install -e .
 ```
 
-Now use `netscan` from anywhere:
+### Launch the TUI
 
 ```bash
-netscan --version
-netscan check        # Verify system dependencies
-netscan --help       # See all commands
-```
-
-### Manual Run
-
-```bash
-git clone https://github.com/Wian47/CLI-NetworkScanner.git
-cd CLI-NetworkScanner
-pip install -r requirements.txt
+netscan
+# or directly:
 python networkscanner.py
+# jump straight into a specific workspace:
+netscan tui --view scanner
 ```
 
----
+### Headless CLI Mode (for scripting & automation)
 
-## 📖 Usage
-
-### Port Scanning
+All diagnostic engines are also available as fast headless CLI subcommands with optional `--json` output:
 
 ```bash
-# Scan specific ports
-netscan scan google.com --ports 80,443,8080
-
-# Scan common ports
-netscan scan 192.168.1.1 --common
-
-# Scan a range
-netscan scan target.com --ports 20-100
-```
-
-### Network Diagnostics
-
-```bash
-# Ping with custom count
-netscan ping google.com --count 10
-
-# Trace route to destination
-netscan trace cloudflare.com --max-hops 20
-
-# DNS lookups
-netscan dns example.com --type mx
-netscan dns example.com --type txt
-```
-
-### Network Discovery
-
-```bash
-# Find devices on your network
-netscan discover
-
-# Get local network info
-netscan netinfo --type local
-
-# Get public IP info
-netscan netinfo --type public
-```
-
-### Security Tools
-
-```bash
-# Check SSL certificate
+netscan scan 127.0.0.1 --ports 22,80,443
+netscan ping 1.1.1.1 --count 4
+netscan trace cloudflare.com --max-hops 15
+netscan dns github.com --type ALL
 netscan ssl github.com
-
-# IP geolocation
 netscan geoip 8.8.8.8
-
-# Geolocation with interactive map
-netscan geoip 1.1.1.1 --output map.html --open
-```
-
-### Output Options
-
-```bash
-# JSON output for scripting
+netscan discover --network 192.168.1.0/24
+netscan netinfo --type local
 netscan --json check
-netscan --json ping google.com --count 2
-
-# Quiet mode (no banner)
-netscan --quiet ping google.com
 ```
 
 ---
 
-## 🛠️ For Developers
-
-<details>
-<summary><strong>Repository Management Tools</strong></summary>
+## 🧪 Running Tests
 
 ```bash
-# Interactive dashboard
-python scripts/repo_dashboard.py
-
-# Health check
-python scripts/repo_health_check.py
-
-# Version management
-python scripts/version_manager.py
+pytest
 ```
-
-</details>
-
-<details>
-<summary><strong>Automated CI/CD</strong></summary>
-
-- **GitHub Actions** - Multi-platform testing (Windows, macOS, Linux)
-- **Dependabot** - Automated dependency updates
-- **Security Scanning** - Bandit and safety audits
-- **Code Quality** - Automated linting and formatting
-
-</details>
-
----
-
-## 📋 Requirements
-
-- **Python** 3.10 or higher
-- **Platform**: Windows, macOS, or Linux
-- **Optional**: Admin/root privileges for advanced scanning features
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-<p align="center">
-  Made with ❤️ for network administrators and security enthusiasts
-</p>
+MIT License — see [LICENSE](LICENSE).
